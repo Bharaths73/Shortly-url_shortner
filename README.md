@@ -49,8 +49,6 @@ The backend uses Redis caching to reduce repeated database lookups during redire
 
 <!-- Maintainer: Replace each placeholder below with the corresponding real screenshot. Remove the pending note after adding the image files. -->
 
-> 📌 Screenshot files are pending. Save the actual project screenshots under `docs/screenshots/` using the filenames below to display them in this README.
-
 ### 🔐 Authentication
 
 | Sign In | Sign Up |
@@ -116,24 +114,6 @@ flowchart LR
 
 Kafka decouples background workloads, including click analytics and notifications, from the main request-response flow. Shortly uses five messaging topics for asynchronous event processing.
 
-## 📁 Project Structure
-
-```text
-shortly/
-├── backend/                  # Spring Boot application
-│   ├── src/
-│   │   └── main/
-│   │       ├── java/         # Application source code
-│   │       └── resources/    # Application configuration
-│   └── pom.xml
-├── frontend/                 # React + Vite application
-│   ├── src/
-│   └── package.json
-├── docs/
-│   └── screenshots/          # README screenshot assets (add these files)
-└── README.md
-```
-
 <a name="getting-started"></a>
 
 ## 🚀 Getting Started
@@ -151,8 +131,8 @@ shortly/
 ### 1. 📥 Clone the Repository
 
 ```bash
-git clone https://github.com/Bharaths73/shortly.git
-cd shortly
+git clone https://github.com/Bharaths73/Shortly-url_shortner.git
+cd Shortly-url_shortner
 ```
 
 ### 2. ⚙️ Configure the Backend
@@ -168,7 +148,7 @@ Configure the following settings using the environment variables referenced in `
 | Configuration | Purpose |
 | --- | --- |
 | Database connection and credentials | Store users, URLs, and analytics data. |
-| Redis connection and credentials | Enable caching and rate limiting. |
+| Redis connection and credentials | Enable caching. |
 | Kafka bootstrap servers and credentials | Publish and consume asynchronous events. |
 | JWT signing secret | Secure token-based authentication. |
 | Google OAuth client credentials | Enable Google sign-in. |
@@ -192,7 +172,7 @@ cd frontend
 npm ci
 ```
 
-Create a `.env.local` file and configure the frontend environment variables:
+Create a `.env` file and configure the frontend environment variables:
 
 ```dotenv
 VITE_API_BASE_URL=<local-backend-api-base-url>
@@ -213,8 +193,8 @@ Open the local URL printed by Vite (typically `http://localhost:5173`). Ensure t
 
 | Component | Service |
 | --- | --- |
-| Frontend | [Render Static Site](https://shortly-hfrk.onrender.com) |
-| Backend | [Render Web Service](https://stly.onrender.com) |
+| Frontend | Render Static Site |
+| Backend | Render Web Service |
 | Messaging | Aiven for Apache Kafka |
 | Caching | Upstash Redis |
 | Database | MySQL-compatible cloud database |
