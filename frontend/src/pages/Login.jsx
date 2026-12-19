@@ -15,22 +15,34 @@ import { loginAction } from "@/Api/UserApi";
 import BrandMark from "@/components/common/BrandMark";
 import heroArt from "@/assets/hero.png";
 import { Sparkles } from "lucide-react";
+import ResendVerificationButton from "@/components/common/ResendVerificationButton";
 
 function Login() {
   const navigate = useNavigate();
   const { error } = useParams();
   const location = useLocation();
   const [message] = useState(location.state?.message || "");
+  const [email, setEmail] = useState(
+    location.state?.email || sessionStorage.getItem("verification-email") || "",
+  );
 
   const [state, formAction, isPending] = useActionState(loginAction, {
     success: false,
     user: null,
+    code: null,
+    email: "",
     message: "",
   });
 
   useEffect(() => {
     if (state.success) {
-      navigate("/home", { replace: true });
+      sessionStorage.removeItem("verification-email");
+
+      sessionStorage.removeItem("verification-resend-available-at");
+
+      navigate("/home", {
+        replace: true,
+      });
     }
   }, [state.success, navigate]);
 
@@ -85,9 +97,15 @@ function Login() {
               {message}
             </p>
           )}
-          {error && <p role="alert" className="auth-error">Failed to login</p>}
+          {error && (
+            <p role="alert" className="auth-error">
+              Failed to login
+            </p>
+          )}
           {state.message && !state.success && (
-            <p role="alert" className="auth-error">{state.message}</p>
+            <p role="alert" className="auth-error">
+              {state.message}
+            </p>
           )}
 
           <Card className="auth-card">
@@ -144,10 +162,24 @@ function Login() {
               >
                 {isPending ? "Signing in…" : "Sign in"}
               </Button>
+              <ResendVerificationButton
+                email={state.email || email}
+                disabled={isPending}
+                forceShow={
+                  state.code === "EMAIL_NOT_VERIFIED" ||
+                  location.state?.showVerificationResend === true
+                }
+              />
               <div className="auth-divider">or continue with</div>
-              <Button variant="outline" className="auth-google w-full" disabled={isPending}>
+              <Button
+                variant="outline"
+                className="auth-google w-full"
+                disabled={isPending}
+              >
                 <a href={import.meta.env.VITE_OAUTH_URL}>
-                  <span className="auth-google-mark" aria-hidden="true">G</span>
+                  <span className="auth-google-mark" aria-hidden="true">
+                    G
+                  </span>
                   Continue with Google
                 </a>
               </Button>

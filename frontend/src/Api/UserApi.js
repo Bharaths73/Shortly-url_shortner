@@ -37,7 +37,9 @@ export async function loginAction(previousState, formData) {
     localStorage.setItem("accessToken", user.accessToken);
     return {
       success: true,
+      code: null,
       user,
+      email,
       message: "Login successful",
     };
 
@@ -45,6 +47,10 @@ export async function loginAction(previousState, formData) {
     return {
       success: false,
       user: null,
+      email,
+      code:
+        error.response?.data?.code ||
+        "LOGIN_FAILED",
       message:
         error.response?.data?.message ||
         "Invalid email or password",
@@ -52,10 +58,19 @@ export async function loginAction(previousState, formData) {
   }
 }
 
-export async function registerUser(userData){
-    const response = await publicApi.post(userEndPoints.register, userData);
-    const user = response.data?.data;
-    return user;
+export async function resendVerificationEmail(email) {
+  const response = await publicApi.post(
+    userEndPoints.resendVerification,
+    { email }
+  );
+
+  return response.data;
+}
+
+export async function registerUser(userData){  
+  const response = await publicApi.post(userEndPoints.register, userData);
+  const user = response.data?.data;
+  return user;
 }
 
 export async function getProfile(userId) {

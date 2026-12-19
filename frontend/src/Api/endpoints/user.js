@@ -5,6 +5,7 @@ export const userEndPoints = {
     getUser : `/api/v1/users/user`, //should pass Id in path variable
     me: `/api/v1/users/me`,
     verify_email: `/api/v1/users/verify-email`,
+    resendVerification: `/api/v1/users/resend-verification`,
     profile: `/api/v1/users/user`, //should pass Id in path variable
     updateProfile: `/api/v1/users/user/me`,
     updatePassword: `/api/v1/users/user/me/password`,

@@ -22,19 +22,37 @@ import { Sparkles } from "lucide-react";
 
 function Register() {
   const navigate = useNavigate();
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm({
     resolver: zodResolver(signupSchema),
     mode: "onBlur",
   });
 
-  const { mutate: signUp, isPending, isError, error } = useMutation({
+  const {
+    mutate: signUp,
+    isPending,
+    isError,
+    error,
+  } = useMutation({
     mutationFn: registerUser,
     retry: false,
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
+      const email = variables.email.trim().toLowerCase();
+      sessionStorage.setItem("verification-email", email);
+      sessionStorage.setItem(
+        "verification-resend-available-at",
+        String(Date.now() + 10_000),
+      );
       navigate("/login", {
         replace: true,
         state: {
-          message: "Registration successful. Please verify your email from link sent to your mail.",
+          email,
+          showVerificationResend: true,
+          message:
+            "Registration successful. Please verify your email using the link sent to your email.",
         },
       });
     },
@@ -56,8 +74,8 @@ function Register() {
         <BrandMark />
         <div className="auth-visual__content">
           <div className="auth-visual__eyebrow">
-            <Sparkles aria-hidden="true" className="size-4" />
-            A better place for your URLs
+            <Sparkles aria-hidden="true" className="size-4" />A better place for
+            your URLs
           </div>
           <h2 className="auth-visual__title">
             Keep your links
@@ -114,7 +132,9 @@ function Register() {
                       {...register("firstName")}
                     />
                     {errors.firstName && (
-                      <p className="auth-field-error">{errors.firstName.message}</p>
+                      <p className="auth-field-error">
+                        {errors.firstName.message}
+                      </p>
                     )}
                   </div>
                   <div className="grid gap-2">
@@ -128,7 +148,9 @@ function Register() {
                       {...register("lastName")}
                     />
                     {errors.lastName && (
-                      <p className="auth-field-error">{errors.lastName.message}</p>
+                      <p className="auth-field-error">
+                        {errors.lastName.message}
+                      </p>
                     )}
                   </div>
                   <div className="grid gap-2">
@@ -158,7 +180,9 @@ function Register() {
                       {...register("password")}
                     />
                     {errors.password && (
-                      <p className="auth-field-error">{errors.password.message}</p>
+                      <p className="auth-field-error">
+                        {errors.password.message}
+                      </p>
                     )}
                   </div>
                   <div className="grid gap-2">
@@ -173,7 +197,9 @@ function Register() {
                       {...register("confirmPassword")}
                     />
                     {errors.confirmPassword && (
-                      <p className="auth-field-error">{errors.confirmPassword.message}</p>
+                      <p className="auth-field-error">
+                        {errors.confirmPassword.message}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -189,9 +215,15 @@ function Register() {
                 {isPending ? "Creating account…" : "Create account"}
               </Button>
               <div className="auth-divider">or continue with</div>
-              <Button variant="outline" className="auth-google w-full" disabled={isPending}>
+              <Button
+                variant="outline"
+                className="auth-google w-full"
+                disabled={isPending}
+              >
                 <a href={import.meta.env.VITE_OAUTH_URL}>
-                  <span className="auth-google-mark" aria-hidden="true">G</span>
+                  <span className="auth-google-mark" aria-hidden="true">
+                    G
+                  </span>
                   Sign up with Google
                 </a>
               </Button>
