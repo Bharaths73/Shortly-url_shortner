@@ -1,11 +1,10 @@
 package com.urlshortner.shortly.Auth.service.Implementation;
 
+import com.urlshortner.shortly.Auth.Utility.VerificationTokenService;
 import com.urlshortner.shortly.Auth.Utility.VerificationTokenUtility;
 import com.urlshortner.shortly.Auth.dtos.*;
-import com.urlshortner.shortly.Auth.entities.EmailVerificationToken;
 import com.urlshortner.shortly.Auth.entities.RefreshToken;
 import com.urlshortner.shortly.Auth.entities.User;
-import com.urlshortner.shortly.Auth.events.UserCreatedEvent;
 import com.urlshortner.shortly.Auth.exception.custom.EmailNotVerifiedException;
 import com.urlshortner.shortly.Auth.exception.custom.InvalidCredentialsException;
 import com.urlshortner.shortly.Auth.exception.custom.UserAlreadyExistsException;
@@ -14,6 +13,7 @@ import com.urlshortner.shortly.Auth.repository.RefreshTokenRepository;
 import com.urlshortner.shortly.Auth.repository.UserRepo;
 import com.urlshortner.shortly.Auth.repository.VerificationTokenRepository;
 import com.urlshortner.shortly.Auth.service.CookieService;
+import com.urlshortner.shortly.Auth.service.EmailVerificationService;
 import com.urlshortner.shortly.Auth.service.Interfaces.UserAuthService;
 import com.urlshortner.shortly.Auth.service.JWTService;
 import com.urlshortner.shortly.Url.exception.custom.UserNotFoundException;
@@ -24,6 +24,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.modelmapper.ModelMapper;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -36,8 +37,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -55,6 +56,8 @@ public class UserAuthServiceImpl implements UserAuthService {
     final private VerificationTokenUtility verificationTokenUtility;
     final private VerificationTokenRepository verificationTokenRepository;
     final private UserCreatedProducer producer;
+    final private EmailVerificationService verificationService;
+    final private VerificationTokenService tokenService;
 
     @Override
     public UserDto login(UserLoginDto user, HttpServletResponse response) {
@@ -110,33 +113,26 @@ public class UserAuthServiceImpl implements UserAuthService {
 
     @Override
     public UserDto register(UserRegisterDto user) {
-        String email = user.getEmail();
-        Optional<User> userModel = userRepo.findByEmail(email);
-        if (userModel.isPresent()) {
-            throw new UserAlreadyExistsException("Email Already Exists");
+        String normalizedEmail = user.getEmail()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+        if (userRepo.existsByEmail(normalizedEmail)) {
+            throw new UserAlreadyExistsException(
+                    "Email already exists"
+            );
         }
         User userEntity = modelMapper.map(user, User.class);
         userEntity.setPassword(bCryptPasswordEncoder.encode(user.getPassword()));
         userEntity.setVerified(false);
-        User savedUser = userRepo.save(userEntity);
-        String token = verificationTokenUtility.generateToken();
-
-        EmailVerificationToken verificationToken = new EmailVerificationToken();
-        verificationToken.setToken(token);
-        verificationToken.setUser(savedUser);
-        verificationToken.setExpiryDate(LocalDateTime.now().plusMinutes(5));
-        verificationToken.setCreatedAt(LocalDateTime.now());
-        verificationToken.setUsed(false);
-        EmailVerificationToken dbToken = verificationTokenRepository.save(verificationToken);
-
-        UserCreatedEvent userCreatedEvent = UserCreatedEvent
-                .builder()
-                .eventId(UUID.randomUUID())
-                .token(dbToken.getToken())
-                .email(savedUser.getEmail())
-                .build();
-        producer.sendUserCreatedEvent(userCreatedEvent);
-        return modelMapper.map(savedUser, UserDto.class);
+        try {
+            User savedUser = userRepo.saveAndFlush(userEntity);
+            verificationService.sendInitialVerificationEmail(savedUser);
+            return modelMapper.map(savedUser, UserDto.class);
+        } catch (DataIntegrityViolationException exception) {
+            throw new UserAlreadyExistsException(
+                    "Email already exists"
+            );
+        }
     }
 
     @Override
@@ -257,7 +253,7 @@ public class UserAuthServiceImpl implements UserAuthService {
         readRefreshTokenFromRequest(null, request).ifPresent(token -> {
             try {
                 if (jwtService.isRefreshToken(token)) {
-                    Claims claims = jwtService.parseAccessToken(token);
+                    Claims claims = jwtService.parseRefreshToken(token);
                     String jti = claims.getId();
                     refreshTokenRepository.findByJti(jti).ifPresent(rt -> {
                         rt.setRevoked(true);
@@ -341,18 +337,13 @@ public class UserAuthServiceImpl implements UserAuthService {
     @Override
     @Transactional
     public void verifyEmail(String token) {
-        EmailVerificationToken verificationToken = verificationTokenRepository
-                .findByToken(token)
-                .orElseThrow(() -> new InvalidCredentialsException("Invalid verification link"));
-        if (verificationToken.isUsed()) {
-            throw new RuntimeException("Verification token already used");
+        UUID userId = tokenService.consume(token);
+        User user = userRepo.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
+        if (user.isVerified()) {
+            return;
         }
-        if (verificationToken.getExpiryDate().isBefore(LocalDateTime.now())) {
-            throw new RuntimeException("Verification token expired");
-        }
-        User user = verificationToken.getUser();
         user.setVerified(true);
-        verificationToken.setUsed(true);
     }
 
     @Override

@@ -16,6 +16,7 @@ public class AppConstants {
             "/oauth2/**",
             "/login/oauth2/**",
             "/api/v1/users/refresh-token",
-            "/{shortcode}"
+            "/{shortcode}",
+            "/api/v1/users/resend-verification"
     };
 }

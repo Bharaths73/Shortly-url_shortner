@@ -2,6 +2,7 @@ package com.urlshortner.shortly.Auth.controller;
 
 import com.urlshortner.shortly.Auth.dtos.*;
 import com.urlshortner.shortly.Auth.entities.User;
+import com.urlshortner.shortly.Auth.service.EmailVerificationService;
 import com.urlshortner.shortly.Auth.service.Interfaces.UserAuthService;
 import com.urlshortner.shortly.common.response.ApiResponseModel;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,6 +25,7 @@ import java.util.UUID;
 @Validated
 public class AuthController {
     final private UserAuthService userAuthService;
+    final private EmailVerificationService verificationService;
 
     @PostMapping("/login")
     public ResponseEntity<ApiResponseModel<UserDto>> login(@RequestBody UserLoginDto user, HttpServletResponse response) {
@@ -136,5 +138,17 @@ public class AuthController {
     public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
         userAuthService.logout(request, response);
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
+    }
+
+    @PostMapping("/resend-verification")
+    public ResponseEntity<ApiResponseModel<Void>> resend(@Valid @RequestBody ResendVerificationRequest request) {
+        verificationService.resendVerificationEmail(request.email());
+        ApiResponseModel<Void> response = ApiResponseModel.<Void>builder()
+                .data(null)
+                .success(true)
+                .message("If the account exists and is not verified, " + "a verification email will be sent.")
+                .timestamp(LocalDateTime.now())
+                .build();
+        return ResponseEntity.ok(response);
     }
 }

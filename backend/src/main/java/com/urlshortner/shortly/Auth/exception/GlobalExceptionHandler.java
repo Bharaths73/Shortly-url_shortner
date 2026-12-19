@@ -3,8 +3,10 @@ package com.urlshortner.shortly.Auth.exception;
 import com.urlshortner.shortly.Auth.exception.custom.EmailNotVerifiedException;
 import com.urlshortner.shortly.Auth.exception.custom.InvalidCredentialsException;
 import com.urlshortner.shortly.Auth.exception.custom.UserAlreadyExistsException;
+import com.urlshortner.shortly.Auth.exception.custom.VerificationResendLimitException;
 import com.urlshortner.shortly.common.response.ApiErrorModel;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -52,6 +54,7 @@ public class GlobalExceptionHandler {
 
         ApiErrorModel error = ApiErrorModel.builder()
                 .success(false)
+                .code("EMAIL_NOT_VERIFIED")
                 .message(ex.getMessage())
                 .timestamp(LocalDateTime.now())
                 .build();
@@ -74,6 +77,22 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
+                .body(error);
+    }
+
+    @ExceptionHandler(VerificationResendLimitException.class)
+    public ResponseEntity<ApiErrorModel> handleResendLimit(VerificationResendLimitException exception) {
+        ApiErrorModel error = ApiErrorModel.builder()
+                .success(false)
+                .message(exception.getMessage())
+                .timestamp(LocalDateTime.now())
+                .build();
+        return ResponseEntity
+                .status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(
+                        HttpHeaders.RETRY_AFTER,
+                        String.valueOf(exception.getRetryAfterSeconds())
+                )
                 .body(error);
     }
 }

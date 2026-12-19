@@ -14,9 +14,10 @@ import java.util.Map;
 @AllArgsConstructor
 public class ApiErrorModel {
     private boolean success;
+    private String code;
     private String message;
     private LocalDateTime timestamp;
-    private Map<String,String> errors;
+    private Map<String, String> errors;
 
     public ApiErrorModel() {
         this.timestamp = LocalDateTime.now();

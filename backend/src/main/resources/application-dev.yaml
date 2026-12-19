@@ -45,4 +45,4 @@ short:
 
 verify:
   url:
-    base: ${SHORT_VERIFY_URL_BASE:http://localhost:8085/verify-email}
+    base: ${SHORT_VERIFY_URL_BASE:http://localhost:5173/verify-email}
