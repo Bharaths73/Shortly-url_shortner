@@ -8,7 +8,6 @@ import com.urlshortner.shortly.Url.dtos.UrlRequestDto;
 import com.urlshortner.shortly.Url.dtos.UrlResponseDto;
 import com.urlshortner.shortly.Url.entities.ShortUrl;
 import com.urlshortner.shortly.Url.events.ShortCodeCreatedEvent;
-import com.urlshortner.shortly.Url.exception.custom.ResourceAlreadyExistsException;
 import com.urlshortner.shortly.Url.exception.custom.ResourceNotFoundException;
 import com.urlshortner.shortly.Url.exception.custom.ShortCodGenerationException;
 import com.urlshortner.shortly.Url.exception.custom.UserNotFoundException;
@@ -59,42 +58,38 @@ public class ShortUrlServiceImplementation implements ShortUrlService {
     @CacheEvict(cacheNames = "analyticsDashboardCache", key = "#principal.id")
     public UrlResponseDto createShortUrl(UrlRequestDto requestDto, User principal) {
         String url = requestDto.getOriginalUrl().trim();
-        Optional<ShortUrl> originalUrl = repo.findByOriginalUrl(url);
-        if(originalUrl.isPresent()){
-            throw new ResourceAlreadyExistsException("This Url already exists in the system");
-        }
         originalURLValidator.validate(url);
-        for(int attempt=0; attempt<MAX_RETRIES; attempt++){
-           String code = generator.generate();
-           try {
-               ShortUrl shortUrl = writer.insert(url, code, principal);
-               UrlResponseDto urlResponseDto = UrlResponseDto.builder()
-                       .originalUrl(shortUrl.getOriginalUrl())
-                       .shortCode(SHORT_URL_BASE + "/" + shortUrl.getShortCode())
-                       .id(shortUrl.getId())
-                       .createdAt(shortUrl.getCreatedAt())
-                       .updatedAt(shortUrl.getUpdatedAt())
-                       .build();
-               //send kafka event for notification
-               ShortCodeCreatedEvent event = ShortCodeCreatedEvent
-                       .builder()
-                       .eventId(UUID.randomUUID())
-                       .originalUrl(shortUrl.getOriginalUrl())
-                       .shortCode(shortUrl.getShortCode())
-                       .shortUrlId(shortUrl.getId())
-                       .email(principal.getEmail())
-                       .userName(principal.getFirstName() + " " + principal.getLastName())
-                       .build();
-               CreatedEventProducer.sendCreatedEvent(event);
-               return urlResponseDto;
-           } catch (DataIntegrityViolationException e) {
-               if(!classifier.isShortCodeConflict(e)){
-                   log.error("Error while generating shortcode ",e);
-                   throw new ShortCodGenerationException("Something went wrong");
+        for (int attempt = 0; attempt < MAX_RETRIES; attempt++) {
+            String code = generator.generate();
+            try {
+                ShortUrl shortUrl = writer.insert(url, code, principal);
+                UrlResponseDto urlResponseDto = UrlResponseDto.builder()
+                        .originalUrl(shortUrl.getOriginalUrl())
+                        .shortCode(SHORT_URL_BASE + "/" + shortUrl.getShortCode())
+                        .id(shortUrl.getId())
+                        .createdAt(shortUrl.getCreatedAt())
+                        .updatedAt(shortUrl.getUpdatedAt())
+                        .build();
+                //send kafka event for notification
+                ShortCodeCreatedEvent event = ShortCodeCreatedEvent
+                        .builder()
+                        .eventId(UUID.randomUUID())
+                        .originalUrl(shortUrl.getOriginalUrl())
+                        .shortCode(shortUrl.getShortCode())
+                        .shortUrlId(shortUrl.getId())
+                        .email(principal.getEmail())
+                        .userName(principal.getFirstName() + " " + principal.getLastName())
+                        .build();
+                CreatedEventProducer.sendCreatedEvent(event);
+                return urlResponseDto;
+            } catch (DataIntegrityViolationException e) {
+                if (!classifier.isShortCodeConflict(e)) {
+                    log.error("Error while generating shortcode ", e);
+                    throw new ShortCodGenerationException("Something went wrong");
 //                   throw e;
-               }
-               log.warn("Short code collision. Retrying...");
-           }
+                }
+                log.warn("Short code collision. Retrying...");
+            }
         }
         throw new ShortCodGenerationException("Failed to generate short url");
     }
@@ -110,7 +105,7 @@ public class ShortUrlServiceImplementation implements ShortUrlService {
     @Cacheable(cacheNames = "shortUrlDetailsCache", key = "#shortcode")
     public UrlResponseDto getShortCodeDetails(String shortcode) {
         Optional<ShortUrl> shortUrl = repo.findByShortCode(shortcode);
-        if(shortUrl.isEmpty()){
+        if (shortUrl.isEmpty()) {
             throw new ResourceNotFoundException("Short code not found");
         }
         ShortUrl shortUrlDb = shortUrl.get();
@@ -126,10 +121,11 @@ public class ShortUrlServiceImplementation implements ShortUrlService {
 
     @Override
     public PagingUrlRequestDto getUserShortUrls(UUID userId, int page, int size) {
-        User user = userRepo.findById(userId).orElseThrow(()->new UserNotFoundException("User Not Found"));
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
-        Page<ShortUrl> userShortUrls = repo.findByUserId(user.getId(),pageable);
-        List<UrlResponseDto> userUrls = userShortUrls.getContent().stream().map((url)->{
+        User user = userRepo.findById(userId).orElseThrow(() -> new UserNotFoundException("User Not Found"));
+        int pageSize = Math.min(size, 50);
+        Pageable pageable = PageRequest.of(page, pageSize, Sort.by("createdAt").descending());
+        Page<ShortUrl> userShortUrls = repo.findByUserId(user.getId(), pageable);
+        List<UrlResponseDto> userUrls = userShortUrls.getContent().stream().map((url) -> {
             return UrlResponseDto
                     .builder()
                     .id(url.getId())

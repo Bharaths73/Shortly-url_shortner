@@ -18,7 +18,7 @@ public class CookieService {
     private final String cookieDomain;
     private final String cookieSameSite;
 
-    private  final Logger logger = org.slf4j.LoggerFactory.getLogger(CookieService.class);
+    private final Logger logger = org.slf4j.LoggerFactory.getLogger(CookieService.class);
 
     public CookieService(
 
@@ -38,8 +38,7 @@ public class CookieService {
 
     //create method to attach cookie to response.
     public void attachRefreshCookie(HttpServletResponse response, String value, int maxAge) {
-
-        logger.info("Attaching cookie with name: {} and value: {}", refreshTokenCookieName, value);
+//        logger.info("Attaching cookie with name: {} and value: {}", refreshTokenCookieName, value);
         var responseCookieBuilder = ResponseCookie.from(refreshTokenCookieName, value)
                 .httpOnly(cookieHttpOnly)
                 .secure(cookieSecure)
@@ -47,8 +46,7 @@ public class CookieService {
                 .maxAge(maxAge)
                 .sameSite(cookieSameSite);
 
-        if(cookieDomain!=null && !cookieDomain.isBlank())
-        {
+        if (cookieDomain != null && !cookieDomain.isBlank()) {
             responseCookieBuilder.domain(cookieDomain);
 
         }
@@ -67,8 +65,7 @@ public class CookieService {
                 .sameSite(cookieSameSite)
                 .secure(cookieSecure);
 
-        if(cookieDomain!=null && !cookieDomain.isBlank())
-        {
+        if (cookieDomain != null && !cookieDomain.isBlank()) {
             builder.domain(cookieDomain);
 
         }

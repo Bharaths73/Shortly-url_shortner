@@ -1,0 +1,81 @@
+# Include any files or directories that you don't want to be copied to your
+# container here (e.g., local build artifacts, temporary files, etc.).
+#
+# For more help, visit the .dockerignore file reference guide at
+# https://docs.docker.com/go/build-context-dockerignore/
+
+# OS files
+**/.DS_Store
+
+# IDE files
+**/.classpath
+**/.factorypath
+**/.idea
+**/.project
+**/.settings
+**/.sts4-cache
+**/.vs
+**/.vscode
+**/*.iml
+**/*.ipr
+**/*.iws
+
+# Git
+**/.git
+**/.gitignore
+
+# Docker
+**/.dockerignore
+**/Dockerfile*
+
+# Environment and secrets
+**/.env
+**/.env.*
+**/secrets.dev.yaml
+**/values.dev.yaml
+
+# Frontend dependencies and caches
+**/.next
+**/.cache
+**/node_modules
+
+# Build artifacts
+**/*.class
+**/build
+**/dist
+**/target
+**/vendor
+**/charts
+**/nbbuild
+**/nbdist
+
+# Gradle
+**/.gradle
+**/.gradletasknamecache
+**/.nb-gradle
+**/gradle-app.setting
+
+# Logs and temporary files
+**/*.log
+**/*.dbmdl
+**/*.jfm
+**/*.ctxt
+**/hs_err_pid*
+**/replay_pid*
+.mtj.tmp
+
+# Maven temporary files
+.mvn/timing.properties
+dependency-reduced-pom.xml
+pom.xml.next
+pom.xml.releaseBackup
+pom.xml.tag
+pom.xml.versionsBackup
+release.properties
+buildNumber.properties
+
+# Other
+**/.springBeans
+**/.apt_generated
+LICENSE
+README.md

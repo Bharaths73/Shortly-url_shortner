@@ -2,129 +2,182 @@ package com.urlshortner.shortly.Auth.service;
 
 import com.urlshortner.shortly.Auth.entities.User;
 import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jws;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import lombok.Getter;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.time.Instant;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.UUID;
 
 @Service
-@Getter
 public class JWTService {
-    @Value("${security.jwt.secret}")
-    private String SECRET;
 
-    @Value("${security.jwt.access-ttl-seconds}")
-    private long accessTtlSeconds;
+    private static final String TOKEN_TYPE = "typ";
+    private static final String ACCESS_TOKEN = "access";
+    private static final String REFRESH_TOKEN = "refresh";
 
-    @Value("${security.jwt.refresh-ttl-seconds}")
-    private long refreshTtlSeconds;
+    private final SecretKey signingKey;
 
-    @Value("${security.jwt.issuer}")
-    private String issuer;
+    private final JwtParser accessTokenParser;
+    private final JwtParser refreshTokenParser;
 
-    public String generateAccessToken(User user){
-        Map<String,Object> claims=new HashMap<>();
-        claims.put("typ","access");
-        return createToken(claims,user.getEmail());
+    private final String issuer;
+    private final String accessAudience;
+    private final String refreshAudience;
+
+    @Getter
+    private final long accessTtlSeconds;
+
+    @Getter
+    private final long refreshTtlSeconds;
+
+    public JWTService(
+            @Value("${security.jwt.secret}") String secret,
+            @Value("${security.jwt.issuer}") String issuer,
+            @Value("${security.jwt.access-audience}") String accessAudience,
+            @Value("${security.jwt.refresh-audience}") String refreshAudience,
+            @Value("${security.jwt.access-ttl-seconds}") long accessTtlSeconds,
+            @Value("${security.jwt.refresh-ttl-seconds}") long refreshTtlSeconds) {
+
+        if (accessTtlSeconds <= 0 || refreshTtlSeconds <= accessTtlSeconds) {
+            throw new IllegalArgumentException("Invalid JWT expiration configuration");
+        }
+
+        this.signingKey = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
+        this.issuer = issuer;
+        this.accessAudience = accessAudience;
+        this.refreshAudience = refreshAudience;
+        this.accessTtlSeconds = accessTtlSeconds;
+        this.refreshTtlSeconds = refreshTtlSeconds;
+
+        this.accessTokenParser = buildParser(ACCESS_TOKEN, accessAudience);
+        this.refreshTokenParser = buildParser(REFRESH_TOKEN, refreshAudience);
     }
 
-    private String createToken(Map<String, Object> claims, String identity) {
-        Instant now = Instant.now();
-        return Jwts.builder()
-                .claims()
-                .add(claims)
-                .subject(identity)
-                .issuedAt(new Date(System.currentTimeMillis()))
-                .expiration(Date.from(now.plusSeconds(accessTtlSeconds)))
-                .and()
-                .signWith(getSignKey())
-                .compact();
+    // Initialize reusable, thread-safe parsers once.
+
+    private JwtParser buildParser(String tokenType, String audience) {
+        return Jwts.parser()
+                .verifyWith(signingKey)
+                .requireIssuer(issuer)
+                .requireAudience(audience)
+                .require(TOKEN_TYPE, tokenType)
+                .build();
     }
+
+    // Access token generation
+
+    public String generateAccessToken(User user) {
+        return generateToken(
+                user.getEmail(),
+                UUID.randomUUID().toString(),
+                ACCESS_TOKEN,
+                accessAudience,
+                accessTtlSeconds
+        );
+    }
+
+    // Refresh token generation
 
     public String generateRefreshToken(User user, String jti) {
+        if (jti == null || jti.isBlank()) {
+            throw new IllegalArgumentException("Refresh token JTI is required");
+        }
+        return generateToken(
+                user.getEmail(),
+                jti,
+                REFRESH_TOKEN,
+                refreshAudience,
+                refreshTtlSeconds
+        );
+    }
+
+    // Common token generation
+
+    private String generateToken(String subject, String jti,
+                                 String tokenType, String audience,
+                                 long ttlSeconds) {
+
+        if (subject == null || subject.isBlank()) {
+            throw new IllegalArgumentException("JWT subject is required");
+        }
+
         Instant now = Instant.now();
+
         return Jwts.builder()
                 .id(jti)
-                .subject(user.getEmail())
+                .subject(subject)
                 .issuer(issuer)
+                .audience().add(audience).and()
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plusSeconds(refreshTtlSeconds)))
-                .claim("typ", "refresh")
-                .signWith(getSignKey())
+                .expiration(Date.from(now.plusSeconds(ttlSeconds)))
+                .claim(TOKEN_TYPE, tokenType)
+                .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
     }
 
-    public Jws<Claims> parse(String token) {
-        return Jwts.parser().verifyWith(getSignKey()).build().parseSignedClaims(token);
+    // Validate and extract access-token claims
+
+    public Claims parseAccessToken(String token) {
+        return parseAndValidate(token, accessTokenParser);
     }
 
+    // Validate and extract refresh-token claims
+
+    public Claims parseRefreshToken(String token) {
+        return parseAndValidate(token, refreshTokenParser);
+    }
+
+    private Claims parseAndValidate(String token, JwtParser parser) {
+        if (token == null || token.isBlank()) {
+            throw new JwtException("JWT is missing");
+        }
+
+        Claims claims = parser.parseSignedClaims(token).getPayload();
+
+        if (claims.getSubject() == null || claims.getSubject().isBlank()) {
+            throw new JwtException("JWT subject is missing");
+        }
+
+        if (claims.getExpiration() == null) {
+            throw new JwtException("JWT expiration is missing");
+        }
+
+        if (claims.getId() == null || claims.getId().isBlank()) {
+            throw new JwtException("JWT identifier is missing");
+        }
+
+        if (claims.getIssuedAt() == null) {
+            throw new JwtException("JWT issued-at claim is missing");
+        }
+
+        return claims;
+    }
+
+    // Optional convenience methods
 
     public boolean isAccessToken(String token) {
-        Claims c = parse(token).getPayload();
-        return "access".equals(c.get("typ"));
+        try {
+            parseAccessToken(token);
+            return true;
+        } catch (JwtException | IllegalArgumentException ex) {
+            return false;
+        }
     }
-
 
     public boolean isRefreshToken(String token) {
-        Claims c = parse(token).getPayload();
-        return "refresh".equals(c.get("typ"));
-    }
-
-    public String getJti(String token) {
-        return parse(token).getPayload().getId();
-    }
-
-    public String getEmail(String token) {
-        Claims c = parse(token).getPayload();
-        return (String) c.get("email");
-    }
-
-    private SecretKey getSignKey() {
-        byte[] keyBytes= Decoders.BASE64.decode(SECRET);
-        return Keys.hmacShaKeyFor(keyBytes);
-    }
-
-    public boolean validateToken(String token, UserDetails userdetails) {
-        final String userName=extractUserName(token);
-        return(userName.equals(userdetails.getUsername()) && !isTokenExpired(token));
-    }
-
-    private boolean isTokenExpired(String token) {
-        return extractExpiration(token).before(new Date());
-    }
-
-    private Date extractExpiration(String token) {
-        return extractClaim(token, Claims::getExpiration);
-    }
-
-    public String extractUserName(String token) {
-        return extractClaim(token, Claims::getSubject);
-    }
-
-    private <T> T extractClaim(String token, Function<Claims, T> claimResolver) {
-        final Claims claims=extractAllClaims(token);
-        return claimResolver.apply(claims);
-    }
-
-    private Claims extractAllClaims(String token) {
-        return Jwts.parser()
-                .verifyWith(getSignKey())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
+        try {
+            parseRefreshToken(token);
+            return true;
+        } catch (JwtException | IllegalArgumentException ex) {
+            return false;
+        }
     }
 }
-

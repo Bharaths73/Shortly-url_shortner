@@ -12,7 +12,7 @@ import java.util.Arrays;
 @Service
 @RequiredArgsConstructor
 public class ShortCodeGeneratorImplementation implements ShortCodeGenerator {
-    private static final char[] BASE62 = "01234567890ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz".toCharArray();
+    private static final char[] BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz".toCharArray();
     private static final int BASE_LENGTH = BASE62.length;
     private final SecureRandom random;
 

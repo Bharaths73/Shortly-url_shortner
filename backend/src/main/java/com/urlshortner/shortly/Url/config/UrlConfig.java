@@ -13,9 +13,4 @@ public class UrlConfig {
     public SecureRandom secureRandom(){
         return new SecureRandom();
     }
-
-    @Bean
-    public OriginalURLValidator originalURLValidator(){
-        return new OriginalURLValidator();
-    }
 }

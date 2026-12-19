@@ -37,25 +37,19 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
     @Value("${app.auth.frontend.success-redirect}")
     private String frontEndSuccessUrl;
 
-
     @Override
     @Transactional
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException, ServletException {
         logger.info("Successful authentication");
-        logger.info(authentication.toString());
-
-
+//        logger.info(authentication.toString());
         OAuth2User oAuth2User = (OAuth2User) authentication.getPrincipal();
-
-        //identify user:
-
         String registrationId = "unknown";
         if (authentication instanceof OAuth2AuthenticationToken token) {
             registrationId = token.getAuthorizedClientRegistrationId();
         }
 
-        logger.info("registrationId:" + registrationId);
-        logger.info("user:" + oAuth2User.getAttributes().toString());
+//        logger.info("registrationId:" + registrationId);
+//        logger.info("user:" + oAuth2User.getAttributes().toString());
 
         User user;
         switch (registrationId) {
@@ -74,51 +68,14 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
 //                        .provider(Provider.GOOGLE)
 //                        .providerId(googleId)
                         .build();
-
-
                 user = userRepository.findByEmail(email).orElseGet(() -> userRepository.save(newUser));
-
             }
-
-            case "github" -> {
-                String name = oAuth2User.getAttributes().getOrDefault("login", "").toString();
-                String githubId = oAuth2User.getAttributes().getOrDefault("id", "").toString();
-                String image = oAuth2User.getAttributes().getOrDefault("avatar_url", "").toString();
-
-                String email = (String) oAuth2User.getAttributes().get("email");
-                if (email == null) {
-                    email = name + "@github.com";
-                }
-
-                User newUser = User.builder()
-                        .email(email)
-                        .firstName(name)
-                        .isVerified(true)
-//                        .provider(Provider.GITHUB)
-//                        .providerId(githubId)
-                        .build();
-                user = userRepository.findByEmail(email).orElseGet(() -> userRepository.save(newUser));
-
-            }
-
             default -> {
                 throw new RuntimeException("Invalid registration id");
             }
 
         }
 
-
-        //username
-        //user email
-        //new usercreate
-
-
-        //jwt token__ token ke sath front -- pe fir redirect.
-
-        //refresh:
-//        user--> refresh token unko revoke
-
-//        refresh token bana ke dunga:
         String jti = UUID.randomUUID().toString();
         RefreshToken refreshTokenOb = RefreshToken.builder()
                 .jti(jti)

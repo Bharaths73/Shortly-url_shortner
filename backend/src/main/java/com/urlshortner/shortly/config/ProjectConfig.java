@@ -1,4 +1,4 @@
-package com.urlshortner.shortly.Auth.config;
+package com.urlshortner.shortly.config;
 
 import org.modelmapper.ModelMapper;
 import org.springframework.context.annotation.Bean;

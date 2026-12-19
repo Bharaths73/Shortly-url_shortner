@@ -1,17 +1,15 @@
 package com.urlshortner.shortly.Url.service;
 
 import com.urlshortner.shortly.Url.dtos.ShortUrlCacheDto;
-import com.urlshortner.shortly.Url.entities.ShortUrl;
 import com.urlshortner.shortly.Url.events.ClickCaptureEvent;
 import com.urlshortner.shortly.Url.producer.ClickEventProducer;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.hibernate.validator.constraints.URL;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
-import java.net.http.HttpRequest;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -39,6 +37,8 @@ public class AnalyticsService {
                     .ipAddress(clientIp)
                     .build();
             clickEventProducer.sendClickEvent(event);
+        } catch (TaskRejectedException ex) {
+            log.warn("Analytics queue is full");
         } catch (Exception exception) {
             log.error(
                     "Unable to track click for shortcode: {}",

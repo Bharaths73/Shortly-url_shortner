@@ -6,13 +6,12 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 @Service
-public class VerficationTokenUtility {
+public class VerificationTokenUtility {
     private final SecureRandom secureRandom = new SecureRandom();
 
     public String generateToken() {
         byte[] randomBytes = new byte[32];
         secureRandom.nextBytes(randomBytes);
-
         return Base64.getUrlEncoder()
                 .withoutPadding()
                 .encodeToString(randomBytes);

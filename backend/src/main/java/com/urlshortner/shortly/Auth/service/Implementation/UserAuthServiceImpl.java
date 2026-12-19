@@ -1,23 +1,28 @@
 package com.urlshortner.shortly.Auth.service.Implementation;
 
+import com.urlshortner.shortly.Auth.Utility.VerificationTokenUtility;
 import com.urlshortner.shortly.Auth.dtos.*;
+import com.urlshortner.shortly.Auth.entities.EmailVerificationToken;
 import com.urlshortner.shortly.Auth.entities.RefreshToken;
 import com.urlshortner.shortly.Auth.entities.User;
+import com.urlshortner.shortly.Auth.events.UserCreatedEvent;
 import com.urlshortner.shortly.Auth.exception.custom.EmailNotVerifiedException;
 import com.urlshortner.shortly.Auth.exception.custom.InvalidCredentialsException;
 import com.urlshortner.shortly.Auth.exception.custom.UserAlreadyExistsException;
+import com.urlshortner.shortly.Auth.producer.UserCreatedProducer;
 import com.urlshortner.shortly.Auth.repository.RefreshTokenRepository;
 import com.urlshortner.shortly.Auth.repository.UserRepo;
+import com.urlshortner.shortly.Auth.repository.VerificationTokenRepository;
 import com.urlshortner.shortly.Auth.service.CookieService;
 import com.urlshortner.shortly.Auth.service.Interfaces.UserAuthService;
 import com.urlshortner.shortly.Auth.service.JWTService;
 import com.urlshortner.shortly.Url.exception.custom.UserNotFoundException;
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import org.antlr.v4.runtime.Token;
 import org.modelmapper.ModelMapper;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -31,6 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,23 +52,26 @@ public class UserAuthServiceImpl implements UserAuthService {
     final private BCryptPasswordEncoder bCryptPasswordEncoder;
     final private CookieService cookieService;
     final private RefreshTokenRepository refreshTokenRepository;
+    final private VerificationTokenUtility verificationTokenUtility;
+    final private VerificationTokenRepository verificationTokenRepository;
+    final private UserCreatedProducer producer;
 
     @Override
     public UserDto login(UserLoginDto user, HttpServletResponse response) {
         Authentication authentication;
 
         try {
-            authentication=authenticationManager
+            authentication = authenticationManager
                     .authenticate(new UsernamePasswordAuthenticationToken(
                             user.getEmail(),
                             user.getPassword()));
-        } catch (BadCredentialsException e){
+        } catch (BadCredentialsException e) {
             throw new InvalidCredentialsException("Invalid username or password");
         } catch (DisabledException ex) {
             throw new EmailNotVerifiedException("Please verify your email using the verification link sent to your email");
         }
 
-        User validUser=(User) authentication.getPrincipal();
+        User validUser = (User) authentication.getPrincipal();
         String jti = UUID.randomUUID().toString();
         RefreshToken refreshTokenOb = RefreshToken.builder()
                 .jti(jti)
@@ -72,8 +81,8 @@ public class UserAuthServiceImpl implements UserAuthService {
                 .expiresAt(Instant.now().plusSeconds(jwtService.getRefreshTtlSeconds()))
                 .build();
         refreshTokenRepository.save(refreshTokenOb);
-        String accessToken=jwtService.generateAccessToken(validUser);
-        String refreshToken=jwtService.generateRefreshToken(validUser,refreshTokenOb.getJti());
+        String accessToken = jwtService.generateAccessToken(validUser);
+        String refreshToken = jwtService.generateRefreshToken(validUser, refreshTokenOb.getJti());
         cookieService.attachRefreshCookie(response, refreshToken, (int) jwtService.getRefreshTtlSeconds());
         cookieService.addNoStoreHeaders(response);
         return UserDto
@@ -87,18 +96,47 @@ public class UserAuthServiceImpl implements UserAuthService {
                 .build();
     }
 
+//    @Transactional
+//    public void resendVerificationEmail(String email) {
+//        User user = userRepo.findByEmail(email)
+//                .orElseThrow(() -> new UserNotFoundException("User not found"));
+//        if (user.isVerified()) {
+//            throw new EmailNotVerifiedException("Email is already verified");
+//        }
+//        verificationTokenRepository.invalidateExistingTokens(user.getId());
+//        String token = verificationTokenService.generateToken(user);
+//        emailService.sendVerificationEmail(user.getEmail(), token);
+//    }
+
     @Override
     public UserDto register(UserRegisterDto user) {
         String email = user.getEmail();
         Optional<User> userModel = userRepo.findByEmail(email);
-        if(userModel.isPresent()){
+        if (userModel.isPresent()) {
             throw new UserAlreadyExistsException("Email Already Exists");
         }
-        User userEntity = modelMapper.map(user,User.class);
+        User userEntity = modelMapper.map(user, User.class);
         userEntity.setPassword(bCryptPasswordEncoder.encode(user.getPassword()));
-        userEntity.setVerified(true);
+        userEntity.setVerified(false);
         User savedUser = userRepo.save(userEntity);
-        return modelMapper.map(savedUser,UserDto.class);
+        String token = verificationTokenUtility.generateToken();
+
+        EmailVerificationToken verificationToken = new EmailVerificationToken();
+        verificationToken.setToken(token);
+        verificationToken.setUser(savedUser);
+        verificationToken.setExpiryDate(LocalDateTime.now().plusMinutes(5));
+        verificationToken.setCreatedAt(LocalDateTime.now());
+        verificationToken.setUsed(false);
+        EmailVerificationToken dbToken = verificationTokenRepository.save(verificationToken);
+
+        UserCreatedEvent userCreatedEvent = UserCreatedEvent
+                .builder()
+                .eventId(UUID.randomUUID())
+                .token(dbToken.getToken())
+                .email(savedUser.getEmail())
+                .build();
+        producer.sendUserCreatedEvent(userCreatedEvent);
+        return modelMapper.map(savedUser, UserDto.class);
     }
 
     @Override
@@ -143,34 +181,43 @@ public class UserAuthServiceImpl implements UserAuthService {
         return "";
     }
 
-    private RefreshToken  validateAndRevokeRefreshToken(RefreshTokenRequest body, HttpServletRequest request){
+    private RefreshToken validateAndRevokeRefreshToken(RefreshTokenRequest body, HttpServletRequest request) {
         String refreshToken = readRefreshTokenFromRequest(body, request)
                 .orElseThrow(() -> new BadCredentialsException("Refresh token is missing"));
 
-        if(!jwtService.isRefreshToken(refreshToken)){
+        if (!jwtService.isRefreshToken(refreshToken)) {
             throw new BadCredentialsException("Invalid Refresh Token Type");
         }
-
-        String jti = jwtService.getJti(refreshToken);
-        String userId = jwtService.extractUserName(refreshToken);
+        Claims claims;
+        try {
+            claims = jwtService.parseRefreshToken(refreshToken);
+        } catch (JwtException | IllegalArgumentException ex) {
+            throw new BadCredentialsException("Invalid or expired refresh token");
+        }
+        String jti = claims.getId();
+        String userId = claims.getSubject();
         RefreshToken storedRefreshToken = refreshTokenRepository
                 .findByJti(jti).orElseThrow(() -> new BadCredentialsException("Refresh token not recognized"));
 
-        if(storedRefreshToken.isRevoked()){
+        if (storedRefreshToken.isRevoked()) {
             throw new BadCredentialsException("Refresh token expired or revoked");
         }
 
-        if(storedRefreshToken.getExpiresAt().isBefore(Instant.now())){
+        if (storedRefreshToken.getExpiresAt().isBefore(Instant.now())) {
             throw new BadCredentialsException("Refresh token expired");
         }
 
-        if(!storedRefreshToken.getUser().getEmail().equals(userId)){
+        if (!storedRefreshToken.getUser().getEmail().equals(userId)) {
             throw new BadCredentialsException("Refresh token does not belong to this user");
+        }
+
+        if (!storedRefreshToken.getUser().isEnabled()) {
+            throw new BadCredentialsException("User account is disabled");
         }
 
         //refresh token ko rotate:
         storedRefreshToken.setRevoked(true);
-        String newJti= UUID.randomUUID().toString();
+        String newJti = UUID.randomUUID().toString();
         storedRefreshToken.setReplacedByToken(newJti);
         refreshTokenRepository.save(storedRefreshToken);
         return storedRefreshToken;
@@ -179,12 +226,12 @@ public class UserAuthServiceImpl implements UserAuthService {
     @Override
     @Transactional
     public TokenResponse refreshToken(RefreshTokenRequest body, HttpServletResponse response, HttpServletRequest request) throws InterruptedException {
-        RefreshToken rotateRefreshToken = validateAndRevokeRefreshToken(body,request);
+        RefreshToken rotateRefreshToken = validateAndRevokeRefreshToken(body, request);
         TokenResponse newRefreshToken = generateNewRefreshToken(rotateRefreshToken, response);
         return newRefreshToken;
     }
 
-    private TokenResponse generateNewRefreshToken(RefreshToken rotateRefreshToken, HttpServletResponse response){
+    private TokenResponse generateNewRefreshToken(RefreshToken rotateRefreshToken, HttpServletResponse response) {
         User user = rotateRefreshToken.getUser();
         var newRefreshTokenOb = RefreshToken.builder()
                 .jti(rotateRefreshToken.getReplacedByToken())
@@ -195,13 +242,12 @@ public class UserAuthServiceImpl implements UserAuthService {
                 .build();
 
         refreshTokenRepository.save(newRefreshTokenOb);
-        String newAccessToken= jwtService.generateAccessToken(user);
+        String newAccessToken = jwtService.generateAccessToken(user);
         String newRefreshToken = jwtService.generateRefreshToken(user, newRefreshTokenOb.getJti());
 
         cookieService.attachRefreshCookie(response, newRefreshToken, (int) jwtService.getRefreshTtlSeconds());
         cookieService.addNoStoreHeaders(response);
         UserDto userDto = modelMapper.map(user, UserDto.class);
-        userDto.setPassword(null);
         return TokenResponse.of(newAccessToken, newRefreshToken, jwtService.getAccessTtlSeconds(), userDto);
     }
 
@@ -211,7 +257,8 @@ public class UserAuthServiceImpl implements UserAuthService {
         readRefreshTokenFromRequest(null, request).ifPresent(token -> {
             try {
                 if (jwtService.isRefreshToken(token)) {
-                    String jti = jwtService.getJti(token);
+                    Claims claims = jwtService.parseAccessToken(token);
+                    String jti = claims.getId();
                     refreshTokenRepository.findByJti(jti).ifPresent(rt -> {
                         rt.setRevoked(true);
                         refreshTokenRepository.save(rt);
@@ -289,6 +336,29 @@ public class UserAuthServiceImpl implements UserAuthService {
         }
 
         return Optional.empty();
+    }
+
+    @Override
+    @Transactional
+    public void verifyEmail(String token) {
+        EmailVerificationToken verificationToken = verificationTokenRepository
+                .findByToken(token)
+                .orElseThrow(() -> new InvalidCredentialsException("Invalid verification link"));
+        if (verificationToken.isUsed()) {
+            throw new RuntimeException("Verification token already used");
+        }
+        if (verificationToken.getExpiryDate().isBefore(LocalDateTime.now())) {
+            throw new RuntimeException("Verification token expired");
+        }
+        User user = verificationToken.getUser();
+        user.setVerified(true);
+        verificationToken.setUsed(true);
+    }
+
+    @Override
+    public void forgotPassword(String email) {
+        User user = userRepo.findByEmail(email).orElseThrow(() -> new UserNotFoundException("Email is not registered"));
+        //send email for verification
     }
 
 }

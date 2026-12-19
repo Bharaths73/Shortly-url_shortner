@@ -7,10 +7,12 @@ import com.urlshortner.shortly.common.response.ApiResponseModel;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -19,6 +21,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/users")
 @RequiredArgsConstructor
+@Validated
 public class AuthController {
     final private UserAuthService userAuthService;
 
@@ -46,10 +49,16 @@ public class AuthController {
         return ResponseEntity.ok(userResponse);
     }
 
+    @PostMapping("/verify-email")
+    public ResponseEntity<Void> verifyEmail(@RequestParam String token) {
+        userAuthService.verifyEmail(token);
+        return ResponseEntity.status(HttpStatus.OK).build();
+    }
+
     @GetMapping("/user/{id}")
     public ResponseEntity<ApiResponseModel<UserDto>> getUser(@PathVariable UUID id) {
         UserDto savedUser = userAuthService.getUser(id);
-        savedUser.setPassword(null);
+//        savedUser.setPassword(null);
         ApiResponseModel<UserDto> userResponse = ApiResponseModel.<UserDto>builder()
                 .data(savedUser)
                 .success(true)
@@ -75,8 +84,8 @@ public class AuthController {
     @PutMapping("/user/me")
     public ResponseEntity<ApiResponseModel<UserDto>> updateUser(@Valid @RequestBody UpdateUserRequestDto userDto, Authentication principal, HttpServletResponse response, HttpServletRequest request) throws InterruptedException {
         User authenticatedUser = (User) principal.getPrincipal();
-        UserDto updateUser= userAuthService.updateUser(userDto, authenticatedUser, response, request);
-        updateUser.setPassword(null);
+        UserDto updateUser = userAuthService.updateUser(userDto, authenticatedUser, response, request);
+//        updateUser.setPassword(null);
         ApiResponseModel<UserDto> userResponse = ApiResponseModel.<UserDto>builder()
                 .data(updateUser)
                 .success(true)
@@ -90,7 +99,7 @@ public class AuthController {
     public ResponseEntity<ApiResponseModel<UserDto>> updateUserPassword(@Valid @RequestBody UpdatePasswordDto passwordDto, Authentication principal) {
         User user = (User) principal.getPrincipal();
         UserDto updateUserPassword = userAuthService.updateUserPassword(passwordDto, user);
-        updateUserPassword.setPassword(null);
+//        updateUserPassword.setPassword(null);
         ApiResponseModel<UserDto> userResponse = ApiResponseModel.<UserDto>builder()
                 .data(updateUserPassword)
                 .success(true)
@@ -100,7 +109,13 @@ public class AuthController {
         return ResponseEntity.ok(userResponse);
     }
 
-//    @DeleteMapping("/user/{id}")
+    @PatchMapping("/user/forgot-password/{email}")
+    public ResponseEntity<ApiResponseModel<UserDto>> forgotPassword(@Email @RequestParam String email) {
+        userAuthService.forgotPassword(email);
+        return ResponseEntity.status(HttpStatus.OK).build();
+    }
+
+    //    @DeleteMapping("/user/{id}")
     public ResponseEntity<ApiResponseModel<UserDto>> deleteUser(@PathVariable UUID id) {
         return null;
     }

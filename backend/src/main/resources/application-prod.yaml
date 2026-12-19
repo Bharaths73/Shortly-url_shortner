@@ -1,0 +1,55 @@
+server:
+  port: ${PORT:${SERVER_PORT:8085}}
+  forward-headers-strategy: framework
+
+spring:
+  config:
+    import: "optional:file:./.env.prod[.properties]"
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      username: ${REDIS_USERNAME}
+      password: ${REDIS_PASSWORD}
+      ssl:
+        enabled: true
+
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    properties:
+      security.protocol: ${KAFKA_SECURITY_PROTOCOL:SASL_SSL}
+      sasl.mechanism: ${KAFKA_SASL_MECHANISM:SCRAM-SHA-256}
+      sasl.jaas.config: '${KAFKA_SASL_LOGIN_MODULE:org.apache.kafka.common.security.scram.ScramLoginModule} required username="${KAFKA_USERNAME}" password="${KAFKA_PASSWORD}";'
+      ssl.truststore.type: PEM
+      ssl.truststore.location: ${CERTIFICATE_PATH}
+
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+
+security:
+  jwt:
+    cookie-secure: ${JWT_COOKIE_SECURE:true}
+    cookie-domain: "${JWT_COOKIE_DOMAIN:}"
+
+app:
+  cors:
+    front-end-url: ${FRONT_END_URL}
+
+  auth:
+    frontend:
+      success-redirect: ${FRONT_END_SUCCESS_REDIRECT}
+      failure-redirect: ${FRONT_END_FAILURE_REDIRECT}
+
+short:
+  url:
+    base: ${SHORT_URL_BASE}
+
+verify:
+  url:
+    base: ${SHORT_VERIFY_URL_BASE}

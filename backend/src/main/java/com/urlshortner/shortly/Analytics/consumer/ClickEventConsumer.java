@@ -4,7 +4,6 @@ import com.urlshortner.shortly.Analytics.service.AnalyticsConsumerService;
 import com.urlshortner.shortly.Url.events.ClickCaptureEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import nl.basjes.parse.useragent.UserAgentAnalyzer;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
@@ -18,7 +17,10 @@ public class ClickEventConsumer {
     @KafkaListener(
             topics = "${kafka.topic.short-url-clicked}",
             groupId = "analytics-group",
-            containerFactory = "kafkaListenerContainerFactory"
+            containerFactory = "kafkaListenerContainerFactory",
+            properties = {
+                    "max.poll.records=100"
+            }
     )
     public void consume(ClickCaptureEvent event) {
         log.info("Received click event: {}", event.getEventId());

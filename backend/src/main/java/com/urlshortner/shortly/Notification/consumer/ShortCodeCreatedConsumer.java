@@ -17,7 +17,10 @@ public class ShortCodeCreatedConsumer {
     @KafkaListener(
             topics = "${kafka.topic.short-url-created}",
             groupId = "url-notification-group",
-            containerFactory = "kafkaListenerContainerFactory"
+            containerFactory = "kafkaListenerContainerFactory",
+            properties = {
+                    "max.poll.records=20"
+            }
     )
     public void consume(ShortCodeCreatedEvent event) {
         log.info("Received URL creation event: {}", event.getEventId());

@@ -8,26 +8,27 @@ import com.urlshortner.shortly.Url.events.ClickCaptureEvent;
 import com.urlshortner.shortly.Url.repository.UrlRepo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import nl.basjes.parse.useragent.UserAgent;
 import nl.basjes.parse.useragent.UserAgentAnalyzer;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class AnalyticsConsumerService {
 
+    private static final int MAX_USER_AGENT_LENGTH = 2048;
     private final ClickEventRepository clickEventRepository;
     private final UrlRepo urlRepo;
     private final UserAgentAnalyzer analyzer;
     private final UserAgentParser parser;
-    private static final int MAX_USER_AGENT_LENGTH = 2048;
+    private final CacheManager cacheManager;
 
     @Transactional
-    @CacheEvict(cacheNames = "analyticsDashboardCache", key = "#event.userId")
     public void processClickEvent(ClickCaptureEvent event) {
         if (clickEventRepository.existsByEventId(event.getEventId())) {
             log.info("Duplicate click event ignored: {}", event.getEventId());
@@ -47,8 +48,17 @@ public class AnalyticsConsumerService {
         entity.setOperatingSystem(agentDetails.operatingSystem());
         entity.setDeviceType(agentDetails.deviceType());
         entity.setReferrer(event.getReferrer());
-        urlRepo.incrementClickCount(event.getShortUrlId());
         clickEventRepository.save(entity);
+        urlRepo.incrementClickCount(event.getShortUrlId());
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                Cache cache = cacheManager.getCache("analyticsDashboardCache");
+                if (cache != null) {
+                    cache.evict(event.getUserId());
+                }
+            }
+        });
         log.info("Click event persisted successfully: {}", event.getEventId());
     }
 

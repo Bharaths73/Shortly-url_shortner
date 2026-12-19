@@ -1,5 +1,6 @@
 package com.urlshortner.shortly.Notification.service;
 
+import com.urlshortner.shortly.Auth.events.UserCreatedEvent;
 import com.urlshortner.shortly.Url.events.ShortCodeCreatedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +17,9 @@ public class NotificationService {
 
     @Value("${short.url.base}")
     private String SHORT_URL_BASE;
+
+    @Value("${verify.url.base}")
+    private String VERIFY_URL_BASE;
 
     public void sendUrlCreatedNotification(ShortCodeCreatedEvent event) {
         String subject = "Your Short URL Has Been Created";
@@ -42,8 +46,8 @@ public class NotificationService {
                 </html>
                 """.formatted(
                 escapeHtml(event.getUserName()!=null ? event.getUserName() : "User"),
-                escapeHtml(SHORT_URL_BASE + event.getShortCode()),
-                escapeHtml(SHORT_URL_BASE + event.getShortCode()),
+                escapeHtml(SHORT_URL_BASE + "/" + event.getShortCode()),
+                escapeHtml(SHORT_URL_BASE + "/" + event.getShortCode()),
                 escapeHtml(event.getOriginalUrl()),
                 escapeHtml(event.getOriginalUrl())
         );
@@ -53,5 +57,27 @@ public class NotificationService {
 
     private String escapeHtml(String value) {
         return HtmlUtils.htmlEscape(value);
+    }
+
+    public void sendUserCreatedNotification(UserCreatedEvent event) {
+        String subject = "Please click on link to verify";
+
+        String htmlContent = """
+                <!DOCTYPE html>
+                <html>
+                <body style="font-family: Arial, sans-serif;">
+                    <div style="padding: 15px; background: #f4f4f4;">
+                        <p><strong>Verification URL:</strong></p>
+                        <a href="%s">%s</a>
+                    </div>        
+                    <p>Thank you for creating account in Shortly!</p>
+                    <p>Regards,<br>Shortly Team</p>
+                </body>
+                </html>
+                """.formatted(
+                escapeHtml(VERIFY_URL_BASE + "?token=" + event.getToken()),
+                escapeHtml("Click here to verify"));
+
+        emailService.sendHtmlEmail(event.getEmail(), subject, htmlContent);
     }
 }
